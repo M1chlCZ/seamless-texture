@@ -10,9 +10,12 @@ Join the opposite edges of a texture without mirroring or blended pixels.
 - `normalMapFromTile` builds a tangent-space normal map from the luminance height field.
 - `roughnessMapFromTile` builds a grayscale roughness map from the luminance.
 - `displaceMaterialSurface` offsets texture pixels along a blurred height field.
+- `seamError` scores the mismatch between opposite tile edges.
+- `tilePreview` repeats a tile into a contact sheet.
 - Tile presets (`fabric`, `leather`, `wood`) bundle the real tile options.
 - PNG, WebP and AVIF tile output with optional lossy quality.
-- The `seamless-texture` CLI tiles files.
+- The `seamless-texture` CLI tiles files, reports seam scores and can write
+  contact-sheet previews and a JSON report.
 - `materialRepeat` never mirrors, rotates, or blends pixels. `seamlessMaterialTile` feathers only the edge overlap.
 
 ## Install
@@ -87,6 +90,26 @@ for (const result of results) {
 
 One bad source never rejects the whole batch. The options carry every `seamlessMaterialTile` option plus `concurrency`, the number of sources tiled at once. The default is 2. The options are validated before processing, so a bad preset or concurrency rejects the call.
 
+### Seam report and preview
+
+```js
+import { seamError, tilePreview } from "seamless-texture/sharp";
+
+const report = await seamError(tilePNG);
+console.log(report.mean, report.max);
+
+const previewPNG = await tilePreview(tilePNG, { repeats: 2 });
+```
+
+`seamError(texture)` returns `width`, `height`, `horizontal`, `vertical`,
+`mean` and `max`. The horizontal score is the mean absolute RGB difference
+between the left and right columns; the vertical score compares the top and
+bottom rows. All scores are normalized to 0..1, where 0 is an exact match.
+
+`tilePreview(texture, { repeats })` repeats the tile into a square contact
+sheet so the seams are visible. `repeats` is the number of copies along each
+axis, between 2 and 10, and defaults to 2.
+
 ### Normal and roughness maps
 
 ```js
@@ -114,11 +137,16 @@ const roughness = await roughnessMapFromTile(tilePNG, { floor: 0, ceiling: 255 }
 ```
 npx seamless-texture tile <inputs...> --out-dir <dir> [--preset <name>]
   [--format png|webp|avif] [--quality 1-100] [--concurrency <n>]
+  [--preview] [--report <file>]
 ```
 
 - Every input `name.png` is written as `name.tile.<format>` in the output
   directory. The format defaults to `png`.
 - `--quality` applies only to WebP and AVIF; both are lossless without it.
+- Every summary result carries a `seam` object with the `horizontal`,
+  `vertical`, `mean` and `max` scores.
+- `--preview` writes `name.preview.png`, a 2x2 contact sheet of the tile.
+- `--report <file>` writes the JSON summary to a file.
 - A status line per file goes to stderr. A JSON summary goes to stdout.
 - The exit code is 1 when any file fails.
 

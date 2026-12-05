@@ -69,6 +69,31 @@ test("tile writes webp and avif output with the matching extension", async () =>
   assert.match(badFormat.stderr, /png, webp or avif/);
 });
 
+test("tile reports seam scores, writes previews and a report", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "seamless-texture-"));
+  const source = await gradient(directory, "fabric.png", 0);
+  const outDir = join(directory, "out");
+  const report = join(directory, "summary.json");
+  const result = run(["tile", source, "--out-dir", outDir, "--preview", "--report", report]);
+  assert.equal(result.status, 0, result.stderr);
+  const summary = JSON.parse(result.stdout);
+  assert.equal(summary.ok, 1);
+  const entry = summary.results[0];
+  assert.equal(entry.output, join(outDir, "fabric.tile.png"));
+  assert.equal(entry.preview, join(outDir, "fabric.preview.png"));
+  assert.equal(typeof entry.seam.mean, "number");
+  assert.ok(entry.seam.mean >= 0 && entry.seam.mean <= 1);
+  assert.ok(entry.seam.max >= entry.seam.mean);
+  const output = await sharp(entry.output).metadata();
+  const preview = await sharp(entry.preview).metadata();
+  assert.equal(preview.width, output.width * 2);
+  assert.equal(preview.height, output.height * 2);
+  assert.deepEqual(JSON.parse(readFileSync(report, "utf8")), summary);
+  const missing = run(["tile", source, "--out-dir", outDir, "--report"]);
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /missing value for --report/);
+});
+
 test("tile applies a preset and rejects unusable invocations", async () => {
   const directory = mkdtempSync(join(tmpdir(), "seamless-texture-"));
   const source = await gradient(directory, "leather.png", 0);

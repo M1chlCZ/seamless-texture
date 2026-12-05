@@ -3,12 +3,13 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, extname, join } from "node:path";
 
-import { batchMaterialTiles, materialTilePresets } from "../src/sharp.mjs";
+import { batchMaterialTiles, materialTilePresets, seamError, tilePreview } from "../src/sharp.mjs";
 
 const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 const usage = `Usage: seamless-texture tile <inputs...> --out-dir <dir> [--preset <name>]
        [--format png|webp|avif] [--quality 1-100] [--concurrency <n>]
+       [--preview] [--report <file>]
 
 Commands:
   tile                  Feather the opposite edges of every input PNG
@@ -19,12 +20,15 @@ Options:
   --format <name>       Output format: png (default), webp or avif
   --quality <n>         Lossy quality for webp and avif, 1 to 100
   --concurrency <n>     Inputs tiled at once (default 2)
+  --preview             Write <name>.preview.png contact sheets
+  --report <file>       Write the JSON summary to a file
   -h, --help            Show this help
   -v, --version         Show the version
 
 Every input <name>.png is written as <name>.tile.<format> in the output
-directory. The per-file status lines go to stderr, the JSON summary goes to
-stdout and the exit code is 1 when any file fails.`;
+directory. Each summary result carries the seam error (horizontal, vertical,
+mean and max, normalized to 0..1). The per-file status lines go to stderr, the
+JSON summary goes to stdout and the exit code is 1 when any file fails.`;
 
 function parseArguments(argv) {
   const tokens = argv.flatMap((argument) => {
@@ -40,16 +44,21 @@ function parseArguments(argv) {
       case "--preset":
       case "--format":
       case "--quality":
-      case "--concurrency": {
+      case "--concurrency":
+      case "--report": {
         const value = tokens[++index];
         if (value === undefined) throw new Error(`missing value for ${argument}`);
         if (argument === "--out-dir") options.outDir = value;
         else if (argument === "--preset") options.preset = value;
         else if (argument === "--format") options.format = value;
         else if (argument === "--quality") options.quality = value;
+        else if (argument === "--report") options.report = value;
         else options.concurrency = value;
         break;
       }
+      case "--preview":
+        options.preview = true;
+        break;
       case "-h":
       case "--help":
         options.help = true;
@@ -104,8 +113,20 @@ async function tileAll(inputs, options) {
       try {
         writeFileSync(output, result.output);
         written.add(entry.name);
+        const seam = await seamError(result.output);
+        let preview;
+        if (options.preview) {
+          preview = join(options.outDir, `${basename(entry.input, extname(entry.input))}.preview.png`);
+          writeFileSync(preview, await tilePreview(result.output));
+        }
         summary.ok += 1;
-        summary.results.push({ input: entry.input, output, bytes: result.output.length });
+        summary.results.push({
+          input: entry.input,
+          output,
+          bytes: result.output.length,
+          seam,
+          ...(preview === undefined ? {} : { preview }),
+        });
         process.stderr.write(`${entry.input} -> ${output}\n`);
       } catch (writeError) {
         error = describe(writeError);
@@ -116,6 +137,9 @@ async function tileAll(inputs, options) {
       summary.results.push({ input: entry.input, error });
       process.stderr.write(`${entry.input}: ${error}\n`);
     }
+  }
+  if (options.report !== undefined) {
+    writeFileSync(options.report, `${JSON.stringify(summary, null, 2)}\n`);
   }
   process.stdout.write(`${JSON.stringify(summary)}\n`);
   return summary.failed;

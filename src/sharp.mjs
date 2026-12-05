@@ -97,6 +97,68 @@ export async function seamlessMaterialTile(texture, options = {}) {
 }
 
 /**
+ * seamError measures how well the opposite edges of a tile match. It returns
+ * the mean absolute RGB difference along the left and right columns
+ * (horizontal) and the top and bottom rows (vertical), each normalized to
+ * 0..1. mean is the average of both axes and max is the worse one. A value of
+ * 0 means an exact match.
+ */
+export async function seamError(texture) {
+  const { data, info } = await sharp(texture, { limitInputPixels: 16_000_000 })
+    .removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height, channels } = info;
+  if (width < 2 || height < 2) throw new Error("expected an image at least 2x2");
+  let horizontal = 0;
+  for (let y = 0; y < height; y++) {
+    const left = y * width * channels;
+    const right = (y * width + width - 1) * channels;
+    for (let c = 0; c < channels; c++) horizontal += Math.abs(data[left + c] - data[right + c]);
+  }
+  horizontal /= height * channels * 255;
+  let vertical = 0;
+  for (let x = 0; x < width; x++) {
+    const top = x * channels;
+    const bottom = ((height - 1) * width + x) * channels;
+    for (let c = 0; c < channels; c++) vertical += Math.abs(data[top + c] - data[bottom + c]);
+  }
+  vertical /= width * channels * 255;
+  return {
+    width,
+    height,
+    horizontal,
+    vertical,
+    mean: (horizontal + vertical) / 2,
+    max: Math.max(horizontal, vertical),
+  };
+}
+
+/**
+ * tilePreview repeats a tile into a contact sheet so the seams are visible.
+ * The repeats option is the number of copies along each axis, between 2 and
+ * 10, and defaults to 2. The output is a PNG buffer.
+ */
+export async function tilePreview(texture, options = {}) {
+  const { repeats = 2 } = options;
+  if (!Number.isInteger(repeats) || repeats < 2 || repeats > 10) {
+    throw new Error("repeats must be an integer between 2 and 10");
+  }
+  const { data, info } = await sharp(texture, { limitInputPixels: 16_000_000 })
+    .ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const width = info.width * repeats;
+  const height = info.height * repeats;
+  const output = Buffer.alloc(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const from = ((y % info.height) * info.width + (x % info.width)) * 4;
+      data.copy(output, (y * width + x) * 4, from, from + 4);
+    }
+  }
+  return sharp(output, { raw: { width, height, channels: 4 } })
+    .png({ compressionLevel: 0 })
+    .toBuffer();
+}
+
+/**
  * displaceMaterialSurface offsets texture pixels along a blurred height field
  * from source. The width and height must match both images.
  */

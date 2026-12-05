@@ -6,7 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0] - 2026-12-11
+## [0.4.0] - 2026-12-05
+
+### Added
+
+- `seamError(texture)` measures the mean absolute RGB difference between the
+  opposite edges of a tile. It returns `horizontal`, `vertical`, `mean` and
+  `max` scores normalized to 0..1, plus the image dimensions.
+- `tilePreview(texture, { repeats })` repeats a tile into a contact sheet so
+  the seams are visible. `repeats` is between 2 and 10 and defaults to 2.
+- The `tile` command reports `seam` scores in every successful result,
+  accepts `--preview` to write `<name>.preview.png`, and accepts
+  `--report <file>` to write the JSON summary to a file.
+
+## [0.3.0] - 2026-12-05
 
 ### Added
 
