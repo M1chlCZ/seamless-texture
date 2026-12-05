@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-11
+
+### Added
+
+- `format` option for `seamlessMaterialTile` and `batchMaterialTiles`:
+  `png` (default), `webp` or `avif`. WebP and AVIF output is lossless unless
+  `quality` is set.
+- `quality` option for lossy WebP and AVIF output, an integer from 1 to 100.
+  It is rejected for PNG.
+- The `tile` command accepts `--format` and `--quality` and writes
+  `<name>.tile.<format>`.
+
 ## [0.2.0] - 2026-10-13
 
 ### Added

@@ -46,6 +46,29 @@ test("tile writes deterministic names and reports failures in a JSON summary", a
   assert.match(result.stderr, /broken\.png/);
 });
 
+test("tile writes webp and avif output with the matching extension", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "seamless-texture-"));
+  const source = await gradient(directory, "stone.png", 0);
+  const webpDir = join(directory, "webp");
+  const webp = run(["tile", source, "--out-dir", webpDir, "--format", "webp", "--quality", "70"]);
+  assert.equal(webp.status, 0, webp.stderr);
+  assert.equal(JSON.parse(webp.stdout).results[0].output, join(webpDir, "stone.tile.webp"));
+  assert.equal((await sharp(join(webpDir, "stone.tile.webp")).metadata()).format, "webp");
+  const avifDir = join(directory, "avif");
+  const avif = run(["tile", source, "--out-dir", avifDir, "--format", "avif"]);
+  assert.equal(avif.status, 0, avif.stderr);
+  assert.equal((await sharp(join(avifDir, "stone.tile.avif")).metadata()).format, "heif");
+  const pngQuality = run(["tile", source, "--out-dir", webpDir, "--quality", "70"]);
+  assert.equal(pngQuality.status, 1);
+  assert.match(pngQuality.stderr, /only to webp and avif/);
+  const badQuality = run(["tile", source, "--out-dir", webpDir, "--format", "webp", "--quality", "101"]);
+  assert.equal(badQuality.status, 1);
+  assert.match(badQuality.stderr, /between 1 and 100/);
+  const badFormat = run(["tile", source, "--out-dir", webpDir, "--format", "gif"]);
+  assert.equal(badFormat.status, 1);
+  assert.match(badFormat.stderr, /png, webp or avif/);
+});
+
 test("tile applies a preset and rejects unusable invocations", async () => {
   const directory = mkdtempSync(join(tmpdir(), "seamless-texture-"));
   const source = await gradient(directory, "leather.png", 0);

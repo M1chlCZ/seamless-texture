@@ -31,6 +31,30 @@ test("flat relief leaves texture pixels and alpha unchanged", async () => {
   assert.deepEqual(await sharp(displaced).raw().toBuffer(), pixels);
 });
 
+test("tile output honours png, webp and avif formats", async () => {
+  const width = 64, height = 64;
+  const pixels = Buffer.alloc(width * height * 4, 255);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    pixels[(y * width + x) * 4] = x * 4;
+    pixels[(y * width + x) * 4 + 1] = y * 4;
+  }
+  const source = await sharp(pixels, { raw: { width, height, channels: 4 } }).png().toBuffer();
+  const png = await seamlessMaterialTile(source);
+  const webp = await seamlessMaterialTile(source, { format: "webp" });
+  const avif = await seamlessMaterialTile(source, { format: "avif" });
+  assert.equal((await sharp(png).metadata()).format, "png");
+  assert.equal((await sharp(webp).metadata()).format, "webp");
+  assert.equal((await sharp(avif).metadata()).format, "heif");
+  assert.equal(webp.subarray(0, 4).toString("ascii"), "RIFF");
+  assert.equal(webp.subarray(8, 12).toString("ascii"), "WEBP");
+  assert.equal(avif.subarray(4, 12).toString("ascii"), "ftypavif");
+  const lossy = await seamlessMaterialTile(source, { format: "webp", quality: 60 });
+  assert.equal((await sharp(lossy).metadata()).format, "webp");
+  await assert.rejects(seamlessMaterialTile(source, { format: "gif" }), /format/);
+  await assert.rejects(seamlessMaterialTile(source, { format: "webp", quality: 0 }), /quality/);
+  await assert.rejects(seamlessMaterialTile(source, { quality: 60 }), /quality/);
+});
+
 test("tile presets bundle real options and explicit options win", async () => {
   const width = 48, height = 48;
   const pixels = Buffer.alloc(width * height * 4, 255);

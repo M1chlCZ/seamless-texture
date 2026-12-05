@@ -23,14 +23,35 @@ function resolveTileOptions(options) {
   return { ...materialTilePresets[preset], ...explicit };
 }
 
+const outputFormats = new Set(["png", "webp", "avif"]);
+
 function validateTileOptions(options) {
-  const { feather = 1 / 8, size } = options;
+  const { feather = 1 / 8, size, format = "png", quality } = options;
   if (!(Number.isFinite(feather) && feather > 0 && feather < 1)) {
     throw new Error("feather must be a fraction between 0 and 1");
   }
   if (size !== undefined && (!Number.isInteger(size) || size < 1)) {
     throw new Error("size must be a positive integer");
   }
+  if (!outputFormats.has(format)) {
+    throw new Error(`format must be one of: ${[...outputFormats].join(", ")}`);
+  }
+  if (quality !== undefined && (!Number.isInteger(quality) || quality < 1 || quality > 100)) {
+    throw new Error("quality must be an integer between 1 and 100");
+  }
+  if (format === "png" && quality !== undefined) {
+    throw new Error("quality applies only to webp and avif output");
+  }
+}
+
+function encodeTile(tile, { format = "png", quality }) {
+  if (format === "webp") {
+    return (quality === undefined ? tile.webp({ lossless: true }) : tile.webp({ quality })).toBuffer();
+  }
+  if (format === "avif") {
+    return (quality === undefined ? tile.avif({ lossless: true }) : tile.avif({ quality })).toBuffer();
+  }
+  return tile.png({ compressionLevel: 0 }).toBuffer();
 }
 
 /**
@@ -38,6 +59,8 @@ function validateTileOptions(options) {
  * them into each other. The middle of the photograph stays intact. The
  * feather option is the fraction of each axis folded at the edges (1/8 by
  * default). The size option stretches the tile to a square of that size. The
+ * format option selects png (default), webp or avif output; quality applies
+ * only to webp and avif, which are lossless when quality is omitted. The
  * preset option loads a materialTilePresets bundle and an explicit option
  * overrides the preset value.
  */
@@ -67,8 +90,10 @@ export async function seamlessMaterialTile(texture, options = {}) {
     }
   }
   const tile = sharp(result, { raw: { width, height, channels: 4 } });
-  return (size === undefined ? tile : tile.resize(size, size, { fit: "fill" }))
-    .png({ compressionLevel: 0 }).toBuffer();
+  return encodeTile(
+    size === undefined ? tile : tile.resize(size, size, { fit: "fill" }),
+    tileOptions,
+  );
 }
 
 /**

@@ -11,7 +11,8 @@ Join the opposite edges of a texture without mirroring or blended pixels.
 - `roughnessMapFromTile` builds a grayscale roughness map from the luminance.
 - `displaceMaterialSurface` offsets texture pixels along a blurred height field.
 - Tile presets (`fabric`, `leather`, `wood`) bundle the real tile options.
-- The `seamless-texture` CLI tiles files from the command line.
+- PNG, WebP and AVIF tile output with optional lossy quality.
+- The `seamless-texture` CLI tiles files.
 - `materialRepeat` never mirrors, rotates, or blends pixels. `seamlessMaterialTile` feathers only the edge overlap.
 
 ## Install
@@ -48,6 +49,8 @@ const relief = await displaceMaterialSurface(tile, sourcePNG, 512, 512);
 - `preset`: `fabric`, `leather` or `wood`. The preset loads its bundle. An explicit option overrides the bundle value.
 - `feather`: the fraction of each axis folded at the edges, between 0 and 1. The default is `1/8`.
 - `size`: the square output size in pixels. The tile is stretched to that size. The default keeps the feathered source size.
+- `format`: `png` (default), `webp` or `avif`.
+- `quality`: lossy quality from 1 to 100 for `webp` and `avif`. When omitted, both formats stay lossless. PNG rejects it.
 
 | Preset | `feather` |
 | --- | --- |
@@ -61,6 +64,8 @@ caller-controlled.
 ```js
 const fabric = await seamlessMaterialTile(sourcePNG, { preset: "fabric" });
 const narrow = await seamlessMaterialTile(sourcePNG, { preset: "fabric", feather: 1 / 12 });
+const lossyWebp = await seamlessMaterialTile(sourcePNG, { format: "webp", quality: 80 });
+const losslessAvif = await seamlessMaterialTile(sourcePNG, { format: "avif" });
 ```
 
 ### Batch mode
@@ -77,7 +82,7 @@ for (const result of results) {
 
 `batchMaterialTiles(sources, options)` resolves to one entry per source in input order:
 
-- `{ index, output }` with the tiled PNG buffer on success.
+- `{ index, output }` with the tiled image buffer on success.
 - `{ index, error }` with a message on failure.
 
 One bad source never rejects the whole batch. The options carry every `seamlessMaterialTile` option plus `concurrency`, the number of sources tiled at once. The default is 2. The options are validated before processing, so a bad preset or concurrency rejects the call.
@@ -107,17 +112,21 @@ const roughness = await roughnessMapFromTile(tilePNG, { floor: 0, ceiling: 255 }
 ## CLI
 
 ```
-npx seamless-texture tile <inputs...> --out-dir <dir> [--preset <name>] [--concurrency <n>]
+npx seamless-texture tile <inputs...> --out-dir <dir> [--preset <name>]
+  [--format png|webp|avif] [--quality 1-100] [--concurrency <n>]
 ```
 
-- Every input `name.png` is written as `name.tile.png` in the output directory.
+- Every input `name.png` is written as `name.tile.<format>` in the output
+  directory. The format defaults to `png`.
+- `--quality` applies only to WebP and AVIF; both are lossless without it.
 - A status line per file goes to stderr. A JSON summary goes to stdout.
 - The exit code is 1 when any file fails.
 
 ## Notes
 
 - `materialRepeat` reads and writes raw RGB buffers. The size must be a multiple of eight and at least 32.
-- The helpers read and write PNG buffers.
+- The helpers read PNG buffers. Tiling writes PNG, WebP or AVIF; the map
+  helpers write PNG.
 - `sharp` is an optional peer dependency. The core function has no dependencies.
 
 ## Development
